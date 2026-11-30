@@ -5,6 +5,7 @@ import { handleBilling } from './billing.js';
 import { handleAdminInfo } from './admininfo.js';
 import { handleLogin } from './login.js';
 import { handleSites } from './sites.js';
+import { handleSubs } from './subs.js';
 
 export default {
   async fetch(request, env, ctx) {
@@ -27,6 +28,9 @@ export default {
     if (p === '/api/eeum-sites' || p.startsWith('/api/eeum-sites/')) {
       return handleSites(request, env, p.slice('/api/eeum-sites'.length));
     }
+
+    // 이음B 구독 상태 조회
+    if (p === '/api/eeum-subs') return handleSubs(request, env);
 
     // AI 상태 (나중)
     if (p === '/api/ai-status') return json({ claude: false, free: false });
