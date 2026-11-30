@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* DB 마이그레이션 자동 반영 — 절곡B 방식 그대로 */
+/* DB 마이그레이션 자동 반영 — 절곡B 방식 그대로 (Management API) */
 'use strict';
 
 const TOKEN = process.env.SUPABASE_ACCESS_TOKEN;
@@ -7,67 +7,50 @@ if (!TOKEN) { console.log('DB 반영: 건너뜀 (SUPABASE_ACCESS_TOKEN 없음)')
 
 const fs = require('fs');
 const path = require('path');
-const https = require('https');
 
 const REF = 'vxiehnzccxntctyjyzuf';
+const BASELINE = '20261119000000';
 const DIR = path.join(__dirname, '..', 'supabase', 'migrations');
 
-async function main() {
+const ver = f => f.slice(0, 14);
+const lit = s => "'" + String(s).replace(/'/g, "''") + "'";
+
+async function q(sql) {
+  const r = await fetch('https://api.supabase.com/v1/projects/' + REF + '/database/query', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer ' + TOKEN, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ query: sql })
+  });
+  const t = await r.text();
+  if (!r.ok) throw new Error('Supabase ' + r.status + ': ' + t.slice(0, 600));
+  try { return JSON.parse(t); } catch { return t; }
+}
+
+(async () => {
   if (!fs.existsSync(DIR)) { console.log('DB 반영: migrations 폴더 없음'); return; }
   const files = fs.readdirSync(DIR).filter(f => f.endsWith('.sql')).sort();
+  const bad = files.filter(f => !/^\d{14}_[\w-]+\.sql$/.test(f));
+  if (bad.length) { console.error('마이그레이션 파일 이름은 "14자리숫자_이름.sql"이어야 합니다: ' + bad.join(', ')); process.exit(1); }
   if (!files.length) { console.log('DB 반영: 파일 없음'); return; }
 
-  // 이미 넣은 목록 가져오기
-  const applied = await query("select filename from us_ops.migrations order by filename");
-  const done = new Set((applied || []).map(r => r.filename));
+  await q("create schema if not exists us_ops; create table if not exists us_ops.migrations(version text primary key, name text not null, applied_at timestamptz not null default now(), auto boolean not null default true); revoke all on schema us_ops from anon, authenticated;");
 
-  let count = 0;
-  for (const f of files) {
-    if (done.has(f)) continue;
-    const sql = fs.readFileSync(path.join(DIR, f), 'utf8');
-    console.log('DB 반영:', f);
-    try {
-      await query(sql);
-      await query(`insert into us_ops.migrations (filename) values ('${f}')`);
-      count++;
-    } catch (e) {
-      console.error('DB 반영 실패:', f, e.message || e);
-      await query(`insert into us_ops.migrations (filename, success, message) values ('${f}', false, '${String(e.message || e).slice(0, 500).replace(/'/g, "''")}')`).catch(() => {});
-      process.exit(1);
-    }
+  let done = await q('select version from us_ops.migrations');
+  if (!Array.isArray(done)) done = [];
+  if (!done.length) {
+    const base = files.filter(f => ver(f) < BASELINE);
+    if (base.length) await q('insert into us_ops.migrations(version, name, auto) values ' + base.map(f => '(' + lit(ver(f)) + ',' + lit(f) + ',false)').join(',') + ' on conflict do nothing');
+    console.log('DB 반영: 처음 — 손으로 넣은 ' + base.length + '개를 기록만 함');
+    done = base.map(f => ({ version: ver(f) }));
   }
-  console.log('DB 반영:', count ? count + '개 적용' : '새 파일 없음');
-}
-
-function query(sql) {
-  return new Promise((resolve, reject) => {
-    const body = JSON.stringify({ query: sql });
-    const req = https.request({
-      hostname: REF + '.supabase.co',
-      path: '/rest/v1/rpc/pg',
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'apikey': TOKEN,
-        'Authorization': 'Bearer ' + TOKEN,
-        'Content-Length': Buffer.byteLength(body),
-        'Prefer': 'return=representation'
-      }
-    }, res => {
-      let d = '';
-      res.on('data', c => d += c);
-      res.on('end', () => {
-        if (res.statusCode >= 400) {
-          // SQL Editor 직접 실행 방식 사용
-          reject(new Error(d));
-        } else {
-          try { resolve(JSON.parse(d)); } catch { resolve(null); }
-        }
-      });
-    });
-    req.on('error', reject);
-    req.end(body);
-  });
-}
-
-main().catch(e => { console.error(e); process.exit(1); });
+  const have = new Set(done.map(r => r.version));
+  const todo = files.filter(f => !have.has(ver(f)));
+  if (!todo.length) { console.log('DB 반영: 새 마이그레이션 없음'); return; }
+  for (const f of todo) {
+    const sql = fs.readFileSync(path.join(DIR, f), 'utf8');
+    process.stdout.write('DB 반영: ' + f + ' … ');
+    await q(sql);
+    await q('insert into us_ops.migrations(version, name) values (' + lit(ver(f)) + ',' + lit(f) + ')');
+    console.log('완료');
+  }
+})().catch(e => { console.error('\nDB 반영 실패 — 배포를 멈춥니다: ' + e.message); process.exit(1); });

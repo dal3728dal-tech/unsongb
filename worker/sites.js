@@ -68,7 +68,7 @@ export async function handleSites(request, env, subPath) {
 
   // 이음B 401 → 열쇠 삭제 + 다시 로그인 안내
   if (r.status === 401) {
-    await sbAdmin.from('eeum_tokens').delete().eq('user_id', user.id).catch(() => {});
+    try { await sbAdmin.from('eeum_tokens').delete().eq('user_id', user.id); } catch {}
     return relogin('이음B 현장 열쇠가 더 이상 맞지 않습니다.');
   }
 
@@ -85,10 +85,12 @@ export async function saveSitesToken(env, userId, sitesToken) {
   const SR = env.SUPABASE_SERVICE_ROLE_KEY;
   if (!SR) return;
   const sb = createClient(env.SUPABASE_URL, SR, { auth: { persistSession: false } });
-  await sb.from('eeum_tokens').upsert({
-    user_id: userId,
-    sites_token: sitesToken,
-    expires_at: new Date(Date.now() + 30 * 864e5).toISOString(),
-    updated_at: new Date().toISOString()
-  }, { onConflict: 'user_id' }).catch(() => {});
+  try {
+    await sb.from('eeum_tokens').upsert({
+      user_id: userId,
+      sites_token: sitesToken,
+      expires_at: new Date(Date.now() + 30 * 864e5).toISOString(),
+      updated_at: new Date().toISOString()
+    }, { onConflict: 'user_id' });
+  } catch {}
 }

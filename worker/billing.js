@@ -76,8 +76,8 @@ function shape(db) {
   // ── bank ──
   const bk = C.bank || {};
   groups.push({ id: 'bank', title: '입금 계좌', note: '계좌입금 결제용' });
-  add({ key: 'bank.bank',    group: 'bank', label: '은행',     type: 'text', applies: APPLY.bank }, bk.bank || '');
-  add({ key: 'bank.account', group: 'bank', label: '계좌번호', type: 'text', applies: APPLY.bank }, bk.account || '');
+  add({ key: 'bank.name',    group: 'bank', label: '은행',     type: 'text', applies: APPLY.bank }, bk.name || '');
+  add({ key: 'bank.number', group: 'bank', label: '계좌번호', type: 'text', applies: APPLY.bank }, bk.number || '');
   add({ key: 'bank.holder',  group: 'bank', label: '예금주',   type: 'text', applies: APPLY.bank }, bk.holder || '');
 
   // ── refund ──
@@ -230,7 +230,7 @@ export async function handleBilling(request, env) {
         const po = plans[pid] = plans[pid] || {};
         if (col === 'on') po.active = nv;
         else if (col === 'period') po.months = periodToMonths(nv);
-        else if (col === 'role') po.member_types = nv === 'all' ? null : [nv];
+        else if (col === 'role') po.member_types = nv === 'all' ? ['orderer','producer','driver','site'] : [nv];
         else po[col] = nv;
         continue;
       }

@@ -58,8 +58,7 @@ begin
         active = coalesce((cols->>'active')::boolean, active),
         name = coalesce(cols->>'name', name),
         pay = coalesce(cols->>'pay', pay),
-        months = coalesce((cols->>'months')::int, months),
-        updated_at = now()
+        months = coalesce((cols->>'months')::int, months)
       where id = pid;
     end loop;
   end if;

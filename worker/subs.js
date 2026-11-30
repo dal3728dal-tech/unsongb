@@ -80,7 +80,12 @@ export async function handleSubs(request, env) {
 
     await logJti(env, request.headers.get('authorization'), 'eeum-subs:read');
 
-    const result = await rpc(env, 'us_subs_get', { p_eeum_uid: uid });
+    let result;
+    try {
+      result = await rpc(env, 'us_subs_get', { p_eeum_uid: uid });
+    } catch (dbErr) {
+      return json({ error: 'DB 오류' }, 502);
+    }
     return json(result || { status: 'none' });
 
   } catch (e) {

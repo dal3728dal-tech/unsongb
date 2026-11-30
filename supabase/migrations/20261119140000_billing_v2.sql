@@ -30,8 +30,7 @@ begin
         invoice = coalesce((cols->>'invoice')::boolean, invoice),
         invoice_price = coalesce((cols->>'invoice_price')::int, invoice_price),
         invoice_period = coalesce(cols->>'invoice_period', invoice_period),
-        opt = case when cols ? 'opt' then coalesce(cols->'opt', opt) else opt end,
-        updated_at = now()
+        opt = case when cols ? 'opt' then coalesce(cols->'opt', opt) else opt end
       where id = pid;
     end loop;
   end if;

@@ -41,6 +41,9 @@ export async function handleLogin(request, env) {
     if (!serviceKey) return new Response('준비 중', { status: 503 });
     if (payload.status === 'blocked') return loginFail('정지된 계정입니다');
 
+    // 카카오 로그인은 이메일을 안 넘김 → 대체 주소
+    const email = payload.email || ('m-' + payload.uid + '@eeum.unsong.bid');
+
     const sb = createClient(env.SUPABASE_URL, serviceKey, { auth: { persistSession: false } });
 
     // eeum_uid로 운송B 회원 찾기 또는 만들기
@@ -52,7 +55,7 @@ export async function handleLogin(request, env) {
     if (!profile) {
       // 첫 로그인 — 회원 만들기
       const { data: authUser, error: authErr } = await sb.auth.admin.createUser({
-        email: payload.email,
+        email,
         email_confirm: true,
         user_metadata: { name: payload.name, eeum_uid: payload.uid }
       });
@@ -76,7 +79,7 @@ export async function handleLogin(request, env) {
         }, { onConflict: 'user_id' });
       }
 
-      profile = { id: authUser.user.id, eeum_uid: payload.uid };
+      profile = { id: authUser.user.id, eeum_uid: payload.uid, email };
     } else {
       // 기존 회원 — 역할·상태 갱신
       await sb.from('profiles').update({
@@ -90,9 +93,10 @@ export async function handleLogin(request, env) {
     const redirect = payload.next && payload.next.startsWith('/') && !payload.next.startsWith('//')
       ? payload.next : '/';
 
+    const linkEmail = profile.email || email;
     const { data: link, error } = await sb.auth.admin.generateLink({
       type: 'magiclink',
-      email: payload.email,
+      email: linkEmail,
       options: { redirectTo: `https://unsong.bid${redirect}` }
     });
 
@@ -104,9 +108,12 @@ export async function handleLogin(request, env) {
     }
 
     // 기록
-    await sb.from('eeum_sso_log').insert({
-      jti: payload.jti, admin_id: profile.id, next: redirect
-    }).catch(() => {});
+    try {
+      await sb.from('eeum_sso_log').insert({
+        jti: payload.jti, admin_id: profile.id, next: redirect
+      });
+    } catch {}
+
 
     return Response.redirect(link.properties.action_link, 303);
   } catch (e) {
@@ -114,10 +121,12 @@ export async function handleLogin(request, env) {
   }
 }
 
+function esc(s) { return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+
 function loginFail(msg) {
   const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>운송B</title></head>
 <body style="font-family:Pretendard,sans-serif;text-align:center;padding:60px 20px">
-<h2>로그인 실패</h2><p>${msg}</p>
+<h2>로그인 실패</h2><p>${esc(msg)}</p>
 <p><a href="https://unsong.bid/">운송B 첫 화면</a></p></body></html>`;
   return new Response(html, { status: 401, headers: { 'Content-Type': 'text/html; charset=utf-8' } });
 }

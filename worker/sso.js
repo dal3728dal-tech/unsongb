@@ -58,9 +58,12 @@ export async function handleSSO(request, env) {
     if (error || !link?.properties?.action_link) return ssoFail('로그인 링크 실패');
 
     // 기록
-    await sb.from('eeum_sso_log').insert({
-      jti: payload.jti, admin_id: profile.id, next: redirect
-    }).catch(() => {});
+    try {
+      await sb.from('eeum_sso_log').insert({
+        jti: payload.jti, admin_id: profile.id, next: redirect
+      });
+    } catch {}
+
 
     return Response.redirect(link.properties.action_link, 303);
   } catch (e) {
@@ -68,10 +71,12 @@ export async function handleSSO(request, env) {
   }
 }
 
+function esc(s) { return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+
 function ssoFail(msg) {
   const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>운송B 관리자</title></head>
 <body style="font-family:Pretendard,sans-serif;text-align:center;padding:60px 20px">
-<h2>관리자 로그인 실패</h2><p>${msg}</p>
+<h2>관리자 로그인 실패</h2><p>${esc(msg)}</p>
 <p><a href="https://unsong.bid/account">관리자 로그인</a></p></body></html>`;
   return new Response(html, { status: 401, headers: { 'Content-Type': 'text/html; charset=utf-8' } });
 }
