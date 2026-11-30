@@ -85,10 +85,9 @@ export async function handleSubs(request, env) {
 
   } catch (e) {
     const m = e.message || '';
-    if (m.includes('인증') || m.includes('서명') || m.includes('만료') || m.includes('입장권')) {
-      return json({ error: m }, 401);
-    }
-    return json({ error: m }, 400);
+    const known = m.includes('인증') || m.includes('서명') || m.includes('만료') || m.includes('입장권')
+      || m.includes('uid');
+    return json({ error: known ? m : '입장권이 올바르지 않습니다' }, 401);
   }
 }
 
