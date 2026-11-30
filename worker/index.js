@@ -30,7 +30,10 @@ export default {
     }
 
     // 이음B 구독 상태 조회
-    if (p === '/api/eeum-subs') return handleSubs(request, env);
+    if (p === '/api/eeum-subs') {
+      try { return await handleSubs(request, env); }
+      catch (e) { return json({ _debug: e.message, _stack: String(e.stack).slice(0, 500) }, 500); }
+    }
 
     // AI 상태 (나중)
     if (p === '/api/ai-status') return json({ claude: false, free: false });
